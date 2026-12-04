@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## VaultX
+- Game rules (codes, upgrades, daily, tasks) live as pure functions in src/lib/game.ts, applied server-side in src/lib/game.functions.ts — keeps XP changes off the client and testable.
+- `players` table is service-role only (RLS on, no policies); all access goes through server functions keyed by Telegram id.
