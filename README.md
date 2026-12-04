@@ -1,14 +1,58 @@
-# Welcome to your Lovable project
+# Vaultx Golden League
+
+• 
+
+	Создай современное, стильное мобильное веб-приложение (Telegram Mini App) для игровой платформы VaultX на русском языке в тёмно-золотом премиальном дизайне (глубокий чёрно-графитовый фон #0D0B08 с золотыми акцентами #E5B84B, стеклянным эффектом карточки и плавными анимациями).
+
+1. Интеграция с Telegram WebApp:
+
+• Подключи скрипт https://telegram.org.
+
+• Автоматически получай данные пользователя из window.Telegram.WebApp.initDataUnsafe.user (id, username, first_name). Если открыто в обычном браузере для теста — используй тестовый профиль ID: 1001, @TestPlayer.
+
+• При первом входе создавай пользователя в базе данных (или localStorage, если база ещё не подключена) и присваивай ему уникальный порядковый номер карты (#0001, #0002 и т.д.).
+
+2. Главный экран (сверху вниз):
+
+• Интерактивная «живая» карта участника VaultX:
+
+	• Прямоугольная коллекционная карта с 3D-наклоном при касании/наведении, плавным появлением и бегущим голографическим бликом.
+
+	• В левом верхнем углу: логотип VAULTX. В правом верхнем углу: уникальный номер #0001. По центру: стильная золотая корона/герб. В левом нижнем углу: @username игрока. В правом нижнем углу: бейдж уровня (LVL 1, LVL 2 или LVL 3).
+
+	• Визуал карты меняется от уровня: LVL 1 — тёмная бронза, LVL 2 — серебристо-платиновый металлик с сиянием, LVL 3 — ярко-золотой премиум с эффектом частиц.
+
+• Блок статистики под картой: две аккуратные карточки — Очки: {xp} XP и Лига: Бронза / Серебро / Золото.
+
+• Панель кнопок действий (в едином тёмно-золотом стиле):
+
+	1. «Ввести код» — открывает модальное окно с полем ввода. Промокоды (нечувствительные к регистру, одноразовые для каждого пользователя): START100 (+300 XP), VAULT200 (+250 XP), GOLD500 (+500 XP), WIN777 (+400 XP), VIP2026 (+350 XP). При вводе сразу начисляет XP, сохраняет код в использованные и показывает красивое уведомление.
+
+	2. «Прокачать карту» — списывает XP и повышает уровень карты: с LVL 1 на LVL 2 за 300 XP, с LVL 2 на LVL 3 за 1000 XP. Если XP не хватает — показывает, сколько нужно докопить.
+
+	3. «Задания (+XP)» — открывает окно с 2 блоками:
+
+		• Ежедневный бонус (стрик 5 дней): карточки Дней 1–5 (+50, +100, +200, +350, +500 XP) с кнопкой забрать раз в 24 часа.
+
+		• Каналы партнёров: 3 карточки каналов (Официальный канал VaultX — +300 XP, Канал спонсора — +200 XP, Пост автора — +250 XP) с кнопкой «Перейти» → таймер проверки 5 секунд → «Забрать XP» → статус «Выполнено ✅».
+
+	4. «Призы и Правила» — модальное окно с описанием призов турнира и правилами (победа по очкам XP, при равных XP побеждает игрок с более высоким уровнем карты LVL).
+
+• Нижний блок — «Топ участников турнира» (общий рейтинг):
+
+	• Выводи реальный список пользователей из базы данных, отсортированный по убыванию XP (а при равных XP — по убыванию LVL). Выдели топ-3 коронами (золото, серебро, бронза) и подсвети строку текущего игрока.
 
 This project was built with [Lovable](https://lovable.dev).
 
+**Live app**: https://vaultx-golden-league.lovable.app
+
 ## Build with Lovable
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/6b616e7d-1172-5eba-b7ba-4512b9c36976).
 
 - **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
@@ -20,10 +64,3 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
