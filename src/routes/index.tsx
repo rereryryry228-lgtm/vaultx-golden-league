@@ -3,7 +3,7 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import { VaultCard } from "@/components/VaultCard";
-import { DAILY_REWARDS, DAY_MS, TASKS, UPGRADE_COST, leagueName, nextDailyIndex, type ActionResult, type Player } from "@/lib/game";
+import { DAILY_REWARDS, DAY_MS, MAX_LEVEL, TASKS, UPGRADE_COST, canUpgrade, leagueName, nextDailyIndex, type ActionResult, type Player } from "@/lib/game";
 import { dailyFn, initPlayer, leaderboardFn, redeemCodeFn, taskFn, upgradeFn } from "@/lib/game.functions";
 
 const boardQuery = queryOptions({ queryKey: ["leaderboard"], queryFn: () => leaderboardFn() });
@@ -24,22 +24,32 @@ export const Route = createFileRoute("/")({
 });
 
 type TgUser = { tg_id: number; username: string; first_name?: string };
+type TgApp = {
+  ready: () => void;
+  expand: () => void;
+  openTelegramLink?: (url: string) => void;
+  initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } };
+};
 
-function getTgUser(): TgUser {
-  const w = window as unknown as { Telegram?: { WebApp?: { ready: () => void; expand: () => void; initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } } } } };
-  const app = w.Telegram?.WebApp;
-  app?.ready(); app?.expand();
-  const u = app?.initDataUnsafe?.user;
-  if (u) return { tg_id: u.id, username: u.username ?? u.first_name ?? `id${u.id}`, ...(u.first_name ? { first_name: u.first_name } : {}) };
-  return { tg_id: 1001, username: "TestPlayer", first_name: "Test" };
+function tgApp(): TgApp | undefined {
+  return (window as unknown as { Telegram?: { WebApp?: TgApp } }).Telegram?.WebApp;
 }
 
-type Modal = null | "code" | "tasks" | "rules";
+function getTgUser(): TgUser | null {
+  const app = tgApp();
+  app?.ready(); app?.expand();
+  const u = app?.initDataUnsafe?.user;
+  if (!u) return null;
+  return { tg_id: u.id, username: u.username || u.first_name || `id${u.id}`, ...(u.first_name ? { first_name: u.first_name } : {}) };
+}
+
+type Modal = null | "code" | "daily" | "tasks";
 
 function Index() {
   const qc = useQueryClient();
   const { data: board = [] } = useQuery(boardQuery);
   const [me, setMe] = useState<TgUser | null>(null);
+  const [noTg, setNoTg] = useState(false);
   const [player, setPlayer] = useState<Player | null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
@@ -51,6 +61,7 @@ function Index() {
 
   useEffect(() => {
     const u = getTgUser();
+    if (!u) { setNoTg(true); return; }
     setMe(u);
     init({ data: u }).then((p) => { setPlayer(p); void qc.invalidateQueries({ queryKey: ["leaderboard"] }); });
   }, []);
@@ -63,6 +74,19 @@ function Index() {
     return r.ok;
   };
 
+  const ready = player ? canUpgrade(player) : false;
+
+  if (noTg) {
+    return (
+      <main className="grid min-h-screen place-items-center px-6 text-center">
+        <div className="glass max-w-sm rounded-3xl p-6">
+          <p className="font-display text-xl font-bold text-gold">VAULTX</p>
+          <p className="mt-3 text-sm text-muted-foreground">Откройте приложение внутри Telegram, чтобы получить свою карту участника.</p>
+        </div>
+      </main>
+    );
+  }
+
   if (!me || !player) {
     return <main className="grid min-h-screen place-items-center"><p className="font-display text-gold animate-pulse">VAULTX</p></main>;
   }
@@ -71,21 +95,28 @@ function Index() {
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-4 pb-10 pt-6">
       <VaultCard username={player.username} cardNo={player.card_no} level={player.level} />
 
+      <div className="-mt-1 flex flex-col items-center gap-3 anim-rise [animation-delay:.05s]">
+        <p className="text-xs tracking-wide text-muted-foreground">
+          {player.level >= MAX_LEVEL ? `Максимальный уровень LVL ${MAX_LEVEL}` : `До LVL ${player.level + 1}: ${UPGRADE_COST[player.level]} XP`}
+        </p>
+        <button
+          disabled={!ready}
+          onClick={() => upgrade({ data: me }).then(handle)}
+          className={`w-full rounded-2xl py-3.5 font-display text-base font-bold tracking-wide transition active:scale-[.98] ${ready ? "bg-gold text-primary-foreground anim-pulse-gold" : "cursor-not-allowed border border-border bg-secondary/60 text-muted-foreground/70"}`}
+        >
+          Прокачать
+        </button>
+      </div>
+
       <div className="grid grid-cols-2 gap-3 anim-rise [animation-delay:.1s]">
         <Stat label="Очки" value={`${player.xp} XP`} />
         <Stat label="Лига" value={leagueName(player.level)} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 anim-rise [animation-delay:.2s]">
-        <ActionBtn icon="🔑" onClick={() => setModal("code")}>Ввести код</ActionBtn>
-        <ActionBtn icon="⚡" onClick={() => upgrade({ data: me }).then(handle)}>
-          Прокачать карту
-          <span className="block text-[11px] font-normal text-muted-foreground">
-            {UPGRADE_COST[player.level] ? `${UPGRADE_COST[player.level]} XP → LVL ${player.level + 1}` : "Максимум"}
-          </span>
-        </ActionBtn>
-        <ActionBtn icon="🎯" onClick={() => setModal("tasks")}>Задания (+XP)</ActionBtn>
-        <ActionBtn icon="🏆" onClick={() => setModal("rules")}>Призы и Правила</ActionBtn>
+      <div className="grid grid-cols-3 gap-2.5 anim-rise [animation-delay:.2s]">
+        <ActionBtn onClick={() => setModal("code")}>Ввести код</ActionBtn>
+        <ActionBtn onClick={() => setModal("daily")}>Ежедневная награда</ActionBtn>
+        <ActionBtn onClick={() => setModal("tasks")}>Задания</ActionBtn>
       </div>
 
       <section className="glass rounded-3xl p-4 anim-rise [animation-delay:.3s]">
@@ -96,9 +127,12 @@ function Index() {
             const crown = ["text-gold", "text-silver", "text-bronze"][i];
             return (
               <li key={r.tg_id} className={`grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-3 py-2 ${mine ? "bg-accent ring-1 ring-primary" : "bg-secondary/50"}`}>
-                <span className={`font-display text-sm font-bold ${crown ?? "text-muted-foreground"}`}>{crown ? "♛" : i + 1}</span>
+                <span className={`font-display text-sm font-bold ${crown ?? "text-muted-foreground"}`}>{i + 1}</span>
                 <span className="min-w-0 truncate text-sm font-semibold">@{r.username}{mine && <span className="ml-1 text-xs text-primary">(вы)</span>}</span>
-                <span className="text-right text-sm"><b>{r.xp}</b> XP <span className="ml-1 text-xs text-muted-foreground">LVL {r.level}</span></span>
+                <span className="flex items-center gap-2 text-sm">
+                  <span className="rounded-full border border-primary/40 px-2 py-0.5 font-display text-[10px] font-bold text-gold">LVL {r.level}</span>
+                  <span className="tabular-nums"><b>{r.xp}</b> XP</span>
+                </span>
               </li>
             );
           })}
@@ -106,16 +140,16 @@ function Index() {
       </section>
 
       {modal === "code" && <CodeModal onClose={() => setModal(null)} onSubmit={(code) => redeem({ data: { ...me, code } }).then(handle)} />}
+      {modal === "daily" && <DailyModal player={player} onClose={() => setModal(null)} onDaily={() => daily({ data: me }).then(handle)} />}
       {modal === "tasks" && (
         <TasksModal player={player} onClose={() => setModal(null)}
-          onDaily={() => daily({ data: me }).then(handle)}
-          onTask={(id) => task({ data: { ...me, task: id } }).then(handle)} />
+          onOpen={(url) => { const app = tgApp(); if (app?.openTelegramLink) app.openTelegramLink(url); else window.open(url, "_blank", "noopener"); }}
+          onCheck={(id) => task({ data: { ...me, task: id } }).then(handle)} />
       )}
-      {modal === "rules" && <RulesModal onClose={() => setModal(null)} />}
 
       {toast && (
         <div role="status" className={`fixed left-1/2 top-4 z-50 w-[90%] max-w-sm -translate-x-1/2 rounded-2xl px-4 py-3 text-center text-sm font-semibold shadow-[var(--shadow-gold)] anim-rise ${toast.ok ? "bg-gold text-primary-foreground" : "glass text-destructive"}`}>
-          {toast.ok ? "✨ " : ""}{toast.text}
+          {toast.text}
         </div>
       )}
     </main>
@@ -131,10 +165,10 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ActionBtn({ icon, children, onClick }: { icon: string; children: ReactNode; onClick: () => void }) {
+function ActionBtn({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="glass rounded-2xl p-4 text-left text-sm font-bold transition hover:ring-1 hover:ring-primary active:scale-95">
-      <span className="mb-1 block text-xl">{icon}</span>{children}
+    <button onClick={onClick} className="glass flex min-h-16 items-center justify-center rounded-2xl px-2 py-3 text-center text-xs font-bold leading-tight transition hover:ring-1 hover:ring-primary active:scale-95">
+      {children}
     </button>
   );
 }
@@ -170,74 +204,60 @@ function CodeModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (c: s
   );
 }
 
-function TasksModal({ player, onClose, onDaily, onTask }: { player: Player; onClose: () => void; onDaily: () => void; onTask: (id: string) => void }) {
+function DailyModal({ player, onClose, onDaily }: { player: Player; onClose: () => void; onDaily: () => Promise<boolean> }) {
   const now = Date.now();
   const waiting = player.last_daily ? new Date(player.last_daily).getTime() + DAY_MS - now : 0;
   const next = nextDailyIndex(player, now);
   const doneCount = waiting > 0 ? player.daily_streak : next;
-  const [timers, setTimers] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    if (!Object.values(timers).some((v) => v > 0)) return;
-    const t = setInterval(() => setTimers((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Math.max(0, v - 1)]))), 1000);
-    return () => clearInterval(t);
-  }, [timers]);
-
   return (
-    <Sheet title="Задания" onClose={onClose}>
-      <h4 className="mb-2 text-sm font-bold">Ежедневный бонус · стрик 5 дней</h4>
-      <div className="mb-3 grid grid-cols-5 gap-1.5">
+    <Sheet title="Ежедневная награда" onClose={onClose}>
+      <p className="mb-3 text-xs text-muted-foreground">Заходите каждый день: серия из 5 дней, награда растёт.</p>
+      <div className="mb-4 grid grid-cols-5 gap-1.5">
         {DAILY_REWARDS.map((r, i) => {
           const done = i < doneCount;
           const current = waiting <= 0 && i === next;
           return (
-            <div key={i} className={`rounded-xl p-2 text-center ${current ? "bg-gold text-primary-foreground" : done ? "bg-accent text-accent-foreground" : "bg-secondary text-muted-foreground"}`}>
+            <div key={i} data-testid={`day-${i + 1}`} className={`relative overflow-hidden rounded-xl p-2 text-center ${current ? "border-2 border-primary bg-accent text-foreground anim-pulse-gold" : "border border-border/50 bg-secondary/40 text-muted-foreground/60"}`}>
+              {current && <div className="anim-holo pointer-events-none absolute inset-y-0 left-0 w-1/2 [background:linear-gradient(90deg,transparent,oklch(1_0_0/25%),transparent)]" />}
               <p className="text-[10px]">День {i + 1}</p>
-              <p className="text-xs font-bold">{done ? "✅" : `+${r}`}</p>
+              <p className={`text-xs font-bold ${current ? "text-gold" : ""}`}>{r} XP</p>
+              {done && <p className="mt-0.5 text-[9px] uppercase tracking-wider">Получено</p>}
             </div>
           );
         })}
       </div>
-      <button className={`${goldBtn} w-full`} disabled={waiting > 0} onClick={onDaily}>
-        {waiting > 0 ? `Следующий бонус через ${Math.ceil(waiting / 3600000)} ч` : `Забрать +${DAILY_REWARDS[next]} XP`}
+      <button className={`${goldBtn} w-full`} disabled={waiting > 0} onClick={() => void onDaily()}>
+        {waiting > 0 ? `Следующая награда через ${Math.ceil(waiting / 3600000)} ч` : `Забрать ${DAILY_REWARDS[next]} XP`}
       </button>
-
-      <h4 className="mb-2 mt-5 text-sm font-bold">Каналы партнёров</h4>
-      <div className="flex flex-col gap-2">
-        {TASKS.map((t) => {
-          const done = player.tasks_done.includes(t.id);
-          const left = timers[t.id];
-          return (
-            <div key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl bg-secondary p-3">
-              <div className="min-w-0"><p className="truncate text-sm font-semibold">{t.title}</p><p className="text-xs text-primary">+{t.reward} XP</p></div>
-              {done ? <span className="text-sm font-semibold text-success">Выполнено ✅</span>
-                : left === undefined ? (
-                  <a href={t.url} target="_blank" rel="noreferrer" className={goldBtn} onClick={() => setTimers((s) => ({ ...s, [t.id]: 5 }))}>Перейти</a>
-                ) : left > 0 ? <span className="text-sm text-muted-foreground">Проверка… {left}с</span>
-                : <button className={goldBtn} onClick={() => onTask(t.id)}>Забрать XP</button>}
-            </div>
-          );
-        })}
-      </div>
     </Sheet>
   );
 }
 
-function RulesModal({ onClose }: { onClose: () => void }) {
+function TasksModal({ player, onClose, onOpen, onCheck }: { player: Player; onClose: () => void; onOpen: (url: string) => void; onCheck: (id: string) => Promise<boolean> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const list = [...TASKS].sort((a, b) => a.reward - b.reward);
   return (
-    <Sheet title="Призы и Правила" onClose={onClose}>
-      <div className="flex flex-col gap-4 text-sm">
-        <div className="grid gap-2">
-          {[["🥇 1 место", "Главный приз турнира"], ["🥈 2 место", "Серебряный приз"], ["🥉 3 место", "Бронзовый приз"]].map(([a, b]) => (
-            <div key={a} className="glass flex justify-between rounded-xl px-3 py-2"><b>{a}</b><span className="text-muted-foreground">{b}</span></div>
-          ))}
-        </div>
-        <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
-          <li>Победа определяется по количеству очков XP.</li>
-          <li>При равных XP выше стоит игрок с более высоким уровнем карты (LVL).</li>
-          <li>Каждый промокод можно активировать только один раз.</li>
-          <li>Прокачка карты списывает XP: LVL 2 — 300 XP, LVL 3 — 1000 XP.</li>
-        </ul>
+    <Sheet title="Задания" onClose={onClose}>
+      <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
+        {list.map((t) => {
+          const done = player.tasks_done.includes(t.id);
+          return (
+            <div key={t.id} className="rounded-xl border border-border bg-secondary/60 p-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                <p className="min-w-0 truncate text-sm font-semibold">{t.title}</p>
+                <span className="font-display text-sm font-bold text-gold">+{t.reward} XP</span>
+              </div>
+              {done ? <p className="mt-2 text-sm font-semibold text-success">Выполнено</p> : (
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button className="rounded-xl border border-primary/50 px-4 py-2 text-sm font-bold text-gold transition active:scale-95" onClick={() => onOpen(t.url)}>Канал</button>
+                  <button className={goldBtn} disabled={busy === t.id} onClick={() => { setBusy(t.id); void onCheck(t.id).finally(() => setBusy(null)); }}>
+                    {busy === t.id ? "Проверка…" : "Проверить"}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </Sheet>
   );

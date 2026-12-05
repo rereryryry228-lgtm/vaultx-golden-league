@@ -4,18 +4,21 @@ export const PROMO_CODES: Record<string, number> = {
   GOLD500: 500,
   WIN777: 400,
   VIP2026: 350,
+  MEGA5000: 5000,
+  ULTRA5000: 5000,
 };
 export const DAILY_REWARDS = [50, 100, 200, 350, 500];
+export const CHANNEL = "rrrtt232323";
 export const TASKS = [
-  { id: "official", title: "Официальный канал VaultX", reward: 300, url: "https://t.me/vaultx" },
-  { id: "sponsor", title: "Канал спонсора", reward: 200, url: "https://t.me/telegram" },
-  { id: "author", title: "Пост автора", reward: 250, url: "https://t.me/durov" },
+  { id: "sub_vaultx", title: "Подписаться на канал VaultX", reward: 200, url: `https://t.me/${CHANNEL}`, chat: `@${CHANNEL}` },
 ] as const;
-export const UPGRADE_COST: Record<number, number> = { 1: 300, 2: 1000 };
+/** Cost to go from key level to key+1. */
+export const UPGRADE_COST: Record<number, number> = { 1: 300, 2: 1000, 3: 1500, 4: 2500 };
+export const MAX_LEVEL = 5;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const leagueName = (level: number) =>
-  level >= 3 ? "Золото" : level === 2 ? "Серебро" : "Бронза";
+export const LEAGUES = ["Бронза", "Серебро", "Золото", "Алмаз", "Элита"];
+export const leagueName = (level: number) => LEAGUES[Math.min(Math.max(level, 1), MAX_LEVEL) - 1]!;
 
 export type Player = {
   tg_id: number;
@@ -32,6 +35,11 @@ export type Player = {
 export type ActionResult =
   | { ok: true; player: Player; message: string }
   | { ok: false; message: string };
+
+export function canUpgrade(p: Pick<Player, "xp" | "level">): boolean {
+  const cost = UPGRADE_COST[p.level];
+  return cost !== undefined && p.xp >= cost;
+}
 
 export function redeemCode(p: Player, raw: string): ActionResult {
   const code = raw.trim().toUpperCase();
@@ -52,7 +60,7 @@ export function upgradeCard(p: Player): ActionResult {
   return {
     ok: true,
     player: { ...p, xp: p.xp - cost, level: p.level + 1 },
-    message: `Карта прокачана до LVL ${p.level + 1}!`,
+    message: `Карта прокачана до LVL ${p.level + 1}`,
   };
 }
 
@@ -65,7 +73,7 @@ export function nextDailyIndex(p: Player, now: number): number {
 
 export function claimDaily(p: Player, now: number): ActionResult {
   if (p.last_daily && now - new Date(p.last_daily).getTime() < DAY_MS)
-    return { ok: false, message: "Бонус уже получен, возвращайтесь позже" };
+    return { ok: false, message: "Награда уже получена, возвращайтесь позже" };
   const idx = nextDailyIndex(p, now);
   const reward = DAILY_REWARDS[idx] ?? 0;
   return {
@@ -75,6 +83,7 @@ export function claimDaily(p: Player, now: number): ActionResult {
   };
 }
 
+/** Called only after the server confirmed the subscription. */
 export function claimTask(p: Player, taskId: string): ActionResult {
   const task = TASKS.find((t) => t.id === taskId);
   if (!task) return { ok: false, message: "Задание не найдено" };
@@ -86,6 +95,9 @@ export function claimTask(p: Player, taskId: string): ActionResult {
   };
 }
 
+export const SUBSCRIBED = ["member", "administrator", "creator"];
+
+/** Level first, then XP. */
 export function sortLeaderboard<T extends { xp: number; level: number }>(rows: T[]): T[] {
-  return [...rows].sort((a, b) => b.xp - a.xp || b.level - a.level);
+  return [...rows].sort((a, b) => b.level - a.level || b.xp - a.xp);
 }

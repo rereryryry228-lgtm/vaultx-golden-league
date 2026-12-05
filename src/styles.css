@@ -101,6 +101,8 @@
   --card-l1: linear-gradient(140deg, oklch(0.32 0.05 50), oklch(0.18 0.03 45) 55%, oklch(0.42 0.07 55));
   --card-l2: linear-gradient(140deg, oklch(0.78 0.01 250), oklch(0.45 0.015 250) 50%, oklch(0.88 0.01 250));
   --card-l3: linear-gradient(140deg, oklch(0.92 0.13 95), oklch(0.68 0.15 70) 50%, oklch(0.9 0.14 90));
+  --card-l4: linear-gradient(140deg, oklch(0.93 0.04 210), oklch(0.72 0.08 230) 45%, oklch(0.9 0.06 190) 70%, oklch(0.8 0.07 260));
+  --card-l5: linear-gradient(140deg, oklch(0.14 0.03 300), oklch(0.08 0.02 290) 50%, oklch(0.24 0.09 305));
   --shadow-gold: 0 12px 40px -12px oklch(0.8 0.13 85 / 45%);
 }
 
@@ -133,7 +135,24 @@
 .anim-holo { animation: holo 3.8s ease-in-out infinite; }
 .anim-rise { animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
 .anim-spark { animation: spark 2.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .anim-holo, .anim-spark { animation: none; } }
+@keyframes crown-glow { 0%,100% { filter: drop-shadow(0 0 2px currentColor); } 50% { filter: drop-shadow(0 0 10px currentColor) brightness(1.2); } }
+@keyframes trace { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes facets { 0%,100% { transform: rotate(0deg) scale(1.4); } 50% { transform: rotate(20deg) scale(1.6); } }
+@keyframes orbit { to { --orbit: 360deg; } }
+@keyframes pulse-gold { 0%,100% { box-shadow: 0 0 0 0 oklch(0.85 0.14 88 / 55%), 0 10px 30px -10px oklch(0.85 0.14 88 / 60%); } 50% { box-shadow: 0 0 0 8px oklch(0.85 0.14 88 / 0%), 0 10px 40px -6px oklch(0.85 0.14 88 / 85%); } }
+@property --orbit { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.anim-crown { animation: crown-glow 2.6s ease-in-out infinite; }
+.anim-trace { stroke-dasharray: 12 88; animation: trace 2.4s linear infinite; filter: drop-shadow(0 0 3px white); }
+.anim-facets { animation: facets 6s ease-in-out infinite; }
+.anim-pulse-gold { animation: pulse-gold 1.8s ease-in-out infinite; }
+.card-orbit {
+  padding: 2px;
+  background: conic-gradient(from var(--orbit), transparent 0 75%, white 88%, transparent 100%);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: orbit 3s linear infinite;
+  filter: drop-shadow(0 0 4px white);
+}
+@media (prefers-reduced-motion: reduce) { .anim-holo, .anim-spark, .anim-crown, .anim-trace, .anim-facets, .anim-pulse-gold, .card-orbit { animation: none; } }
 
 @layer base {
   * {

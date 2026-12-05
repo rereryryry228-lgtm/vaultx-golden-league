@@ -71,15 +71,30 @@ export const dailyFn = createServerFn({ method: "POST" })
 
 export const taskFn = createServerFn({ method: "POST" })
   .inputValidator((d) => user.extend({ task: z.string().max(32) }).parse(d))
-  .handler(async ({ data }) => apply(data, (p) => G.claimTask(p, data.task)));
+  .handler(async ({ data }): Promise<G.ActionResult> => {
+    const t = G.TASKS.find((x) => x.id === data.task);
+    if (!t) return { ok: false, message: "Задание не найдено" };
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!token) return { ok: false, message: "Проверка подписки пока не настроена" };
+    const res = await fetch(
+      `https://api.telegram.org/bot${token}/getChatMember?chat_id=${encodeURIComponent(t.chat)}&user_id=${data.tg_id}`,
+    );
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; result?: { status?: string }; description?: string } | null;
+    if (!body?.ok) {
+      console.error("getChatMember failed", res.status, body?.description);
+      return { ok: false, message: "Подписка не найдена" };
+    }
+    if (!G.SUBSCRIBED.includes(body.result?.status ?? "")) return { ok: false, message: "Подписка не найдена" };
+    return apply(data, (p) => G.claimTask(p, data.task));
+  });
 
 export const leaderboardFn = createServerFn({ method: "GET" }).handler(async () => {
   const s = await db();
   const { data } = await s
     .from("players")
     .select("tg_id,username,xp,level,card_no")
-    .order("xp", { ascending: false })
     .order("level", { ascending: false })
+    .order("xp", { ascending: false })
     .limit(50);
   return data ?? [];
 });

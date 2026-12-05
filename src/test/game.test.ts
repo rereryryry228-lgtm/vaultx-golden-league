@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claimDaily, claimTask, redeemCode, sortLeaderboard, upgradeCard, type Player } from "@/lib/game";
+import { canUpgrade, claimDaily, claimTask, redeemCode, sortLeaderboard, upgradeCard, type Player } from "@/lib/game";
 
 const base: Player = { tg_id: 1, username: "a", card_no: 1, xp: 0, level: 1, used_codes: [], tasks_done: [], daily_streak: 0, last_daily: null };
 
@@ -9,11 +9,20 @@ describe("game rules", () => {
     expect(r.ok && r.player.xp).toBe(300);
     if (r.ok) expect(redeemCode(r.player, "START100").ok).toBe(false);
   });
-  it("upgrade costs 300 then 1000 and reports shortfall", () => {
-    const r = upgradeCard({ ...base, xp: 300 });
-    expect(r.ok && [r.player.level, r.player.xp]).toEqual([2, 0]);
-    const s = upgradeCard({ ...base, level: 2, xp: 400 });
-    expect(s.message).toContain("600");
+  it("MEGA5000 and ULTRA5000 give 5000 each", () => {
+    expect(redeemCode(base, "MEGA5000").ok && 1).toBe(1);
+    const r = redeemCode(base, "ultra5000");
+    expect(r.ok && r.player.xp).toBe(5000);
+  });
+  it("upgrade costs 300/1000/1500/2500, max LVL 5", () => {
+    const costs = [300, 1000, 1500, 2500];
+    costs.forEach((c, i) => {
+      const r = upgradeCard({ ...base, level: i + 1, xp: c });
+      expect(r.ok && [r.player.level, r.player.xp]).toEqual([i + 2, 0]);
+      expect(canUpgrade({ level: i + 1, xp: c - 1 })).toBe(false);
+    });
+    expect(upgradeCard({ ...base, level: 5, xp: 99999 }).ok).toBe(false);
+    expect(canUpgrade({ level: 5, xp: 99999 })).toBe(false);
   });
   it("daily bonus once per 24h, streak rewards grow", () => {
     const now = Date.now();
@@ -25,12 +34,12 @@ describe("game rules", () => {
       expect(d2.ok && d2.player.xp).toBe(150);
     }
   });
-  it("partner task claimable once", () => {
-    const r = claimTask(base, "official");
-    expect(r.ok && r.player.xp).toBe(300);
-    if (r.ok) expect(claimTask(r.player, "official").ok).toBe(false);
+  it("channel task gives 200 once", () => {
+    const r = claimTask(base, "sub_vaultx");
+    expect(r.ok && r.player.xp).toBe(200);
+    if (r.ok) expect(claimTask(r.player, "sub_vaultx").ok).toBe(false);
   });
-  it("ties broken by higher level", () => {
-    expect(sortLeaderboard([{ xp: 5, level: 1 }, { xp: 5, level: 3 }, { xp: 9, level: 1 }])).toEqual([{ xp: 9, level: 1 }, { xp: 5, level: 3 }, { xp: 5, level: 1 }]);
+  it("ranking by level first, then XP", () => {
+    expect(sortLeaderboard([{ xp: 10000, level: 2 }, { xp: 0, level: 3 }, { xp: 50, level: 2 }])).toEqual([{ xp: 0, level: 3 }, { xp: 10000, level: 2 }, { xp: 50, level: 2 }]);
   });
 });
