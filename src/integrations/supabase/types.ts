@@ -16,44 +16,65 @@ export type Database = {
     Tables: {
       players: {
         Row: {
+          active_card_skin: string | null
+          active_status_skin: string | null
           card_no: number
           created_at: string
           daily_streak: number
           first_name: string | null
+          friends_count: number
           id: string
+          inviter_id: number | null
           last_daily: string | null
           level: number
+          ref_rewards: string[]
+          referral_counted: boolean
           tasks_done: string[]
           tg_id: number
+          total_earned_xp: number
           used_codes: string[]
           username: string
           xp: number
         }
         ComputedFields: never
         Insert: {
+          active_card_skin?: string | null
+          active_status_skin?: string | null
           card_no?: number
           created_at?: string
           daily_streak?: number
           first_name?: string | null
+          friends_count?: number
           id?: string
+          inviter_id?: number | null
           last_daily?: string | null
           level?: number
+          ref_rewards?: string[]
+          referral_counted?: boolean
           tasks_done?: string[]
           tg_id: number
+          total_earned_xp?: number
           used_codes?: string[]
           username: string
           xp?: number
         }
         Update: {
+          active_card_skin?: string | null
+          active_status_skin?: string | null
           card_no?: number
           created_at?: string
           daily_streak?: number
           first_name?: string | null
+          friends_count?: number
           id?: string
+          inviter_id?: number | null
           last_daily?: string | null
           level?: number
+          ref_rewards?: string[]
+          referral_counted?: boolean
           tasks_done?: string[]
           tg_id?: number
+          total_earned_xp?: number
           used_codes?: string[]
           username?: string
           xp?: number

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-const BG: Record<number, string> = { 1: "var(--card-l1)", 2: "var(--card-l2)", 3: "var(--card-l3)", 4: "var(--card-l4)", 5: "var(--card-l5)" };
+const BG: Record<string, string> = { candy: "var(--card-candy)", pine: "var(--card-pine)", 1: "var(--card-l1)", 2: "var(--card-l2)", 3: "var(--card-l3)", 4: "var(--card-l4)", 5: "var(--card-l5)" };
 const TEETH: Record<number, number> = { 1: 3, 2: 3, 3: 5, 4: 7, 5: 9 };
 
 function Crown({ teeth, level }: { teeth: number; level: number }) {
@@ -33,13 +33,17 @@ function Crown({ teeth, level }: { teeth: number; level: number }) {
   );
 }
 
-export function VaultCard({ username, cardNo, level }: { username: string; cardNo: number; level: number }) {
+export type Look = number | "candy" | "pine";
+
+/** level = real LVL shown on the badge; look = visual skin only. */
+export function VaultCard({ username, cardNo, level, look = level, compact = false }: { username: string; cardNo: number; level: number; look?: Look; compact?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
-  const lv = Math.min(Math.max(level, 1), 5);
-  // Bronze and Elite are dark cards with light ink; Silver/Gold/Diamond are light with dark ink.
-  const lightInk = lv === 1 || lv === 5;
-  const ink = lv === 5 ? "text-white" : lightInk ? "text-gold" : "text-primary-foreground";
+  const special = typeof look === "string" ? look : null;
+  // lv drives the visual tier; special skins always use a 3-tooth crown.
+  const lv = special ? 0 : Math.min(Math.max(look as number, 1), 5);
+  const lightInk = lv === 1 || lv === 5 || special === "pine";
+  const ink = special === "candy" ? "text-[oklch(0.32_0.14_25)]" : lv === 5 ? "text-white" : lightInk ? "text-gold" : "text-primary-foreground";
 
   const move = (cx: number, cy: number) => {
     const r = ref.current?.getBoundingClientRect();
@@ -49,7 +53,7 @@ export function VaultCard({ username, cardNo, level }: { username: string; cardN
   const reset = () => setTilt({ x: 0, y: 0 });
 
   return (
-    <div className="anim-rise [perspective:900px]">
+    <div className={compact ? "[perspective:900px]" : "anim-rise [perspective:900px]"}>
       <div
         ref={ref}
         data-testid="vault-card"
@@ -61,22 +65,23 @@ export function VaultCard({ username, cardNo, level }: { username: string; cardN
         style={{ transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }}
       >
         {lv === 5 && <div className="card-orbit pointer-events-none absolute -inset-px rounded-3xl" />}
-        <div className="absolute inset-0 overflow-hidden rounded-3xl" style={{ background: BG[lv] }}>
+        <div className="absolute inset-0 overflow-hidden rounded-3xl" style={{ background: BG[special ?? lv] }}>
           <div className="pointer-events-none absolute inset-0 opacity-30 [background:repeating-linear-gradient(115deg,transparent_0_6px,oklch(1_0_0/6%)_6px_7px)]" />
           {lv === 4 && <div className="anim-facets pointer-events-none absolute inset-0 opacity-50 [background:conic-gradient(from_30deg_at_30%_40%,transparent,oklch(0.95_0.05_200/50%),transparent_30%,oklch(0.9_0.08_280/40%),transparent_60%,oklch(0.95_0.05_160/40%),transparent)]" />}
           <div className={`anim-holo pointer-events-none absolute inset-y-0 left-0 w-1/3 ${lv === 2 ? "[background:linear-gradient(90deg,transparent,oklch(1_0_0/60%),transparent)]" : "[background:linear-gradient(90deg,transparent,oklch(1_0_0/30%),transparent)]"}`} />
           {lv === 5 && <div className="pointer-events-none absolute inset-0 rounded-3xl ring-1 ring-white/90 ring-inset" />}
         </div>
-        <div className={`relative flex h-full flex-col justify-between p-5 ${ink}`}>
+        {special === "candy" && <div className="pointer-events-none absolute inset-0 rounded-3xl bg-white/35" />}
+        <div className={`relative flex h-full flex-col justify-between ${compact ? "p-3 text-[11px]" : "p-5"} ${ink}`}>
           <div className="flex items-start justify-between font-display">
             <span className="text-lg font-extrabold tracking-[0.2em]">VAULTX</span>
             <span className="text-sm font-semibold">#{String(cardNo).padStart(4, "0")}</span>
           </div>
-          <Crown teeth={TEETH[lv]!} level={lv} />
+          <Crown teeth={special ? 3 : TEETH[lv]!} level={lv} />
           <div className="flex items-end justify-between gap-2">
             <span className="min-w-0 truncate font-semibold">@{username}</span>
-            <span className={`shrink-0 rounded-full px-3 py-1 font-display text-xs font-extrabold ${lv === 5 ? "bg-white text-black" : lightInk ? "bg-gold text-primary-foreground" : "bg-primary-foreground/85 text-gold"}`}>
-              LVL {lv}
+            <span className={`shrink-0 rounded-full px-3 py-1 font-display text-xs font-extrabold ${special === "candy" ? "bg-white text-[oklch(0.45_0.18_25)]" : lv === 5 ? "bg-white text-black" : lightInk ? "bg-gold text-primary-foreground" : "bg-primary-foreground/85 text-gold"}`}>
+              LVL {level}
             </span>
           </div>
         </div>

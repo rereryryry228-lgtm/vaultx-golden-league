@@ -3,8 +3,10 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import { VaultCard } from "@/components/VaultCard";
-import { DAILY_REWARDS, DAY_MS, MAX_LEVEL, TASKS, UPGRADE_COST, canUpgrade, leagueName, nextDailyIndex, type ActionResult, type Player } from "@/lib/game";
-import { dailyFn, initPlayer, leaderboardFn, redeemCodeFn, taskFn, upgradeFn } from "@/lib/game.functions";
+import { Sheet, goldBtn } from "@/components/Sheet";
+import { DAILY_REWARDS, DAY_MS, MAX_LEVEL, TASKS, UPGRADE_COST, canUpgrade, cardLook, statusName, nextDailyIndex, type ActionResult, type Player } from "@/lib/game";
+import { dailyFn, initPlayer, leaderboardFn, profileFn, redeemCodeFn, skinFn, taskFn, upgradeFn } from "@/lib/game.functions";
+import { SkinsModal, ProfileModal, ReferralBlock } from "@/components/Extras";
 
 const boardQuery = queryOptions({ queryKey: ["leaderboard"], queryFn: () => leaderboardFn() });
 
@@ -28,7 +30,7 @@ type TgApp = {
   ready: () => void;
   expand: () => void;
   openTelegramLink?: (url: string) => void;
-  initDataUnsafe?: { user?: { id: number; username?: string; first_name?: string } };
+  initDataUnsafe?: { start_param?: string; user?: { id: number; username?: string; first_name?: string } };
 };
 
 function tgApp(): TgApp | undefined {
@@ -43,7 +45,8 @@ function getTgUser(): TgUser | null {
   return { tg_id: u.id, username: u.username || u.first_name || `id${u.id}`, ...(u.first_name ? { first_name: u.first_name } : {}) };
 }
 
-type Modal = null | "code" | "daily" | "tasks";
+type Modal = null | "code" | "daily" | "tasks" | "profile" | "skins";
+const BOT_LINK = "https://t.me/VaultX_ru_bot?startapp=ref_";
 
 function Index() {
   const qc = useQueryClient();
@@ -58,12 +61,14 @@ function Index() {
   const upgrade = useServerFn(upgradeFn);
   const daily = useServerFn(dailyFn);
   const task = useServerFn(taskFn);
+  const skin = useServerFn(skinFn);
+  const profile = useServerFn(profileFn);
 
   useEffect(() => {
     const u = getTgUser();
     if (!u) { setNoTg(true); return; }
     setMe(u);
-    init({ data: u }).then((p) => { setPlayer(p); void qc.invalidateQueries({ queryKey: ["leaderboard"] }); });
+    init({ data: { ...u, ...(tgApp()?.initDataUnsafe?.start_param ? { ref: tgApp()!.initDataUnsafe!.start_param! } : {}) } }).then((p) => { setPlayer(p); void qc.invalidateQueries({ queryKey: ["leaderboard"] }); });
   }, []);
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2800); return () => clearTimeout(t); }, [toast]);
@@ -93,7 +98,11 @@ function Index() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-4 pb-10 pt-6">
-      <VaultCard username={player.username} cardNo={player.card_no} level={player.level} />
+      <header className="flex items-center justify-between">
+        <span className="font-display text-sm font-bold tracking-[0.3em] text-gold">VAULTX</span>
+        <button onClick={() => setModal("profile")} className="glass rounded-full px-4 py-1.5 text-xs font-bold transition hover:ring-1 hover:ring-primary active:scale-95">Профиль</button>
+      </header>
+      <VaultCard username={player.username} cardNo={player.card_no} level={player.level} look={cardLook(player)} />
 
       <div className="-mt-1 flex flex-col items-center gap-3 anim-rise [animation-delay:.05s]">
         <p className="text-xs tracking-wide text-muted-foreground">
@@ -110,13 +119,15 @@ function Index() {
 
       <div className="grid grid-cols-2 gap-3 anim-rise [animation-delay:.1s]">
         <Stat label="Очки" value={`${player.xp} XP`} />
-        <Stat label="Лига" value={leagueName(player.level)} />
+        <Stat label="Лига" value={statusName(player)} />
       </div>
 
-      <div className="grid grid-cols-3 gap-2.5 anim-rise [animation-delay:.2s]">
+      <div className="grid grid-cols-2 gap-2.5 anim-rise [animation-delay:.2s]">
         <ActionBtn onClick={() => setModal("code")}>Ввести код</ActionBtn>
         <ActionBtn onClick={() => setModal("daily")}>Ежедневная награда</ActionBtn>
         <ActionBtn onClick={() => setModal("tasks")}>Задания</ActionBtn>
+        <ActionBtn onClick={() => setModal("skins")}>Скины</ActionBtn>
+        <button onClick={() => setModal("tasks")} className="col-span-2 rounded-2xl border border-primary/60 bg-accent py-3 text-sm font-bold text-gold transition active:scale-[.98]">Пригласить друга</button>
       </div>
 
       <section className="glass rounded-3xl p-4 anim-rise [animation-delay:.3s]">
@@ -141,8 +152,10 @@ function Index() {
 
       {modal === "code" && <CodeModal onClose={() => setModal(null)} onSubmit={(code) => redeem({ data: { ...me, code } }).then(handle)} />}
       {modal === "daily" && <DailyModal player={player} onClose={() => setModal(null)} onDaily={() => daily({ data: me }).then(handle)} />}
+      {modal === "profile" && <ProfileModal player={player} loadRank={() => profile({ data: me }).then((r) => r.rank)} onClose={() => setModal(null)} />}
+      {modal === "skins" && <SkinsModal player={player} onClose={() => setModal(null)} onPick={(kind, id) => skin({ data: { ...me, kind, id } }).then(handle)} />}
       {modal === "tasks" && (
-        <TasksModal player={player} onClose={() => setModal(null)}
+        <TasksModal player={player} link={BOT_LINK + me.tg_id} onClose={() => setModal(null)}
           onOpen={(url) => { const app = tgApp(); if (app?.openTelegramLink) app.openTelegramLink(url); else window.open(url, "_blank", "noopener"); }}
           onCheck={(id) => task({ data: { ...me, task: id } }).then(handle)} />
       )}
@@ -172,23 +185,6 @@ function ActionBtn({ children, onClick }: { children: ReactNode; onClick: () => 
     </button>
   );
 }
-
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-background/70 backdrop-blur-sm sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}
-        className="anim-rise max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border bg-popover p-5 sm:rounded-3xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="font-display text-lg font-semibold text-gold">{title}</h3>
-          <button onClick={onClose} aria-label="Закрыть" className="rounded-full px-3 py-1 text-muted-foreground hover:bg-secondary">✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-const goldBtn = "rounded-xl bg-gold px-4 py-2 text-sm font-bold text-primary-foreground transition active:scale-95 disabled:opacity-40";
 
 function CodeModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (c: string) => Promise<boolean> }) {
   const [code, setCode] = useState("");
@@ -233,12 +229,14 @@ function DailyModal({ player, onClose, onDaily }: { player: Player; onClose: () 
   );
 }
 
-function TasksModal({ player, onClose, onOpen, onCheck }: { player: Player; onClose: () => void; onOpen: (url: string) => void; onCheck: (id: string) => Promise<boolean> }) {
+function TasksModal({ player, link, onClose, onOpen, onCheck }: { player: Player; link: string; onClose: () => void; onOpen: (url: string) => void; onCheck: (id: string) => Promise<boolean> }) {
   const [busy, setBusy] = useState<string | null>(null);
   const list = [...TASKS].sort((a, b) => a.reward - b.reward);
   return (
     <Sheet title="Задания" onClose={onClose}>
-      <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
+      <ReferralBlock player={player} link={link} onOpen={onOpen} />
+      <h4 className="mb-2 mt-5 text-sm font-bold">Задания</h4>
+      <div className="flex flex-col gap-2 overflow-y-auto">
         {list.map((t) => {
           const done = player.tasks_done.includes(t.id);
           return (
