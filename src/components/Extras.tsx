@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { VaultCard } from "@/components/VaultCard";
 import { Sheet, goldBtn } from "@/components/Sheet";
-import { CARD_SKINS, LEAGUES, REF_MILESTONES, STATUS_SKINS, cardLook, statusName, type ActionResult, type Player } from "@/lib/game";
+import { CARD_SKINS, achievements as achList, REF_MILESTONES, STATUS_SKINS, cardLook, statusName, type ActionResult, type Player } from "@/lib/game";
 
 export function ReferralBlock({ player, link, onOpen }: { player: Player; link: string; onOpen: (url: string) => void }) {
   const [copied, setCopied] = useState(false);
@@ -10,36 +10,35 @@ export function ReferralBlock({ player, link, onOpen }: { player: Player; link: 
   const pct = Math.min(100, (f / 10) * 100);
   const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Присоединяйся к VaultX")}`;
   return (
-    <section className="rounded-2xl border border-primary/50 bg-accent/60 p-4" aria-label="Пригласить друга">
+    <section className="relative overflow-hidden rounded-2xl border border-primary/40 bg-[linear-gradient(160deg,oklch(0.22_0.03_80),oklch(0.15_0.01_75))] p-4" aria-label="Пригласить друга">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
-        <h4 className="font-display text-sm font-bold text-gold">Пригласить друга</h4>
-        <span className="text-xs text-muted-foreground">Друзей: <b className="text-foreground">{f}</b></span>
+        <h4 className="font-display text-sm font-bold tracking-wide text-gold">Друзья</h4>
+        <span className="font-display text-xs text-muted-foreground"><b className="text-foreground">{f}</b> / 10</span>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">Друг засчитывается, когда выполнит первое действие: заберёт награду, введёт код или выполнит задание.</p>
-      <p className="mt-3 truncate rounded-xl bg-secondary px-3 py-2 font-mono text-[11px]">{link}</p>
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <button className={goldBtn} onClick={() => onOpen(share)}>Отправить другу</button>
-        <button className="rounded-xl border border-primary/50 px-3 py-2 text-sm font-bold text-gold active:scale-95"
-          onClick={() => { void navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>
-          {copied ? "Скопировано" : "Скопировать ссылку"}
-        </button>
-      </div>
-      <div className="relative mt-6 mb-1 h-1.5 rounded-full bg-secondary">
+      <div className="relative mt-7 mb-2 h-1 rounded-full bg-secondary">
         <div className="h-full rounded-full bg-gold transition-all" style={{ width: `${pct}%` }} />
         {REF_MILESTONES.map((m) => (
-          <span key={m.friends} className={`absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${f >= m.friends ? "border-primary bg-gold" : "border-border bg-secondary"}`} style={{ left: `${m.friends * 10}%` }} />
+          <div key={m.friends} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ left: `${m.friends * 10}%` }}>
+            <span className={`block size-3 rounded-full border-2 ${f >= m.friends ? "border-primary bg-gold shadow-[0_0_8px_oklch(0.85_0.14_88)]" : "border-border bg-popover"}`} />
+            <span className={`absolute -top-5 left-1/2 -translate-x-1/2 font-display text-[10px] font-bold ${f >= m.friends ? "text-gold" : "text-muted-foreground"}`}>{m.friends}</span>
+          </div>
         ))}
       </div>
-      <ul className="mt-3 flex flex-col gap-1.5">
+      <ul className="mt-4 grid grid-cols-2 gap-1.5">
         {REF_MILESTONES.map((m) => (
-          <li key={m.friends} className={`grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 text-xs ${f >= m.friends ? "" : "text-muted-foreground"}`}>
-            <span className="font-bold">{m.friends} {m.friends === 1 ? "друг" : m.friends < 5 ? "друга" : "друзей"}</span>
-            <span className="min-w-0 truncate">{m.label}</span>
-            <span className={f >= m.friends ? "font-bold text-success" : ""}>{f >= m.friends ? "Получено" : `ещё ${m.friends - f}`}</span>
+          <li key={m.friends} className={`rounded-lg border px-2.5 py-1.5 text-[11px] leading-tight ${f >= m.friends ? "border-primary/50 text-foreground" : "border-border/60 text-muted-foreground"}`}>
+            <span className="font-display font-bold">{m.friends}</span> · {m.label.replace("Скин карты ", "Карта ").replace("Статус «Новогодний» и карта «Ёлочная»", "Статус и карта «Ёлочная»")}
           </li>
         ))}
       </ul>
-      {!next && <p className="mt-2 text-xs font-semibold text-gold">Все награды за друзей получены</p>}
+      {next && <p className="mt-2 text-[11px] text-muted-foreground">До следующей награды: {next.friends - f}</p>}
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <button className={`${goldBtn} py-3 text-base`} onClick={() => onOpen(share)}>Отправить другу</button>
+        <button aria-label="Скопировать ссылку" className="rounded-xl border border-primary/50 px-4 text-xs font-bold text-gold active:scale-95"
+          onClick={() => { void navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>
+          {copied ? "Готово" : "Копировать"}
+        </button>
+      </div>
     </section>
   );
 }
@@ -47,11 +46,7 @@ export function ReferralBlock({ player, link, onOpen }: { player: Player; link: 
 export function ProfileModal({ player, loadRank, onClose }: { player: Player & { first_name?: string | null }; loadRank: () => Promise<number>; onClose: () => void }) {
   const [rank, setRank] = useState<number | null>(null);
   useEffect(() => { void loadRank().then(setRank); }, []);
-  const achievements = [
-    ...LEAGUES.slice(0, player.level).map((n, i) => `Карта ${n} · LVL ${i + 1}`),
-    ...(player.friends_count >= 3 ? ["Скин карты «Леденец»"] : []),
-    ...(player.friends_count >= 10 ? ["Скин карты «Ёлочная»", "Статус «Новогодний»"] : []),
-  ];
+  const achievements = achList(player);
   const rows: [string, string][] = [
     ["Уровень карты", `LVL ${player.level}`],
     ["Баланс", `${player.xp} XP`],
@@ -83,6 +78,42 @@ export function ProfileModal({ player, loadRank, onClose }: { player: Player & {
       <ul className="flex flex-wrap gap-1.5">
         {achievements.map((a) => <li key={a} className="rounded-full border border-primary/40 px-3 py-1 text-xs">{a}</li>)}
       </ul>
+      <p className="mt-6 text-[10px] leading-relaxed text-muted-foreground/70">Платформа и бот VaultX являются исключительно техническим инструментом для проведения рейтингов и не несут ответственности за организацию розыгрышей, условия и выдачу призов со стороны авторов каналов.</p>
+    </Sheet>
+  );
+}
+
+export type PublicPlayer = { tg_id: number; username: string; card_no: number; xp: number; level: number; friends_count: number; active_card_skin: string | null; active_status_skin: string | null; rank: number };
+
+export function PublicProfileModal({ load, onClose }: { load: () => Promise<PublicPlayer | null>; onClose: () => void }) {
+  const [p, setP] = useState<PublicPlayer | null | undefined>(undefined);
+  useEffect(() => { void load().then(setP); }, []);
+  return (
+    <Sheet title="Профиль игрока" onClose={onClose}>
+      {p === undefined ? <p className="py-10 text-center text-sm text-muted-foreground">Загрузка…</p>
+        : p === null ? <p className="py-10 text-center text-sm text-muted-foreground">Игрок не найден</p> : (
+        <>
+          <div className="mx-auto w-[88%] py-3 [perspective:900px]">
+            <div className="anim-sway"><VaultCard compact username={p.username} cardNo={p.card_no} level={p.level} look={cardLook(p)} /></div>
+          </div>
+          <div className="mt-3 text-center">
+            <p className="truncate font-display text-lg font-bold">@{p.username}</p>
+            <p className="text-xs text-muted-foreground">#{String(p.card_no).padStart(4, "0")} · {statusName(p)}</p>
+          </div>
+          <dl className="mt-4 grid grid-cols-2 gap-2">
+            {([["Уровень", `LVL ${p.level}`], ["XP", `${p.xp}`], ["Место", `${p.rank}`], ["Друзей", `${p.friends_count}`]] as const).map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-secondary/60 p-3">
+                <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">{k}</dt>
+                <dd className="mt-0.5 font-display text-sm font-semibold text-gold">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <h4 className="mb-2 mt-5 text-sm font-bold">Достижения</h4>
+          <ul className="flex flex-wrap gap-1.5">
+            {achList(p).map((a) => <li key={a} className="rounded-full border border-primary/40 px-3 py-1 text-xs">{a}</li>)}
+          </ul>
+        </>
+      )}
     </Sheet>
   );
 }
@@ -139,23 +170,36 @@ function CardCarousel({ player, onPick }: { player: Player; onPick: (id: string)
 const ROW = 44;
 function StatusWheel({ player, onPick }: { player: Player; onPick: (id: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const pos = useCenterIndex(ref, "y", STATUS_SKINS.length);
-  const idx = Math.min(STATUS_SKINS.length - 1, Math.max(0, Math.round(pos)));
-  const cur = STATUS_SKINS[idx]!;
+  const [pos, setPos] = useState(0);
+  const [settled, setSettled] = useState(0);
+  const [moving, setMoving] = useState(false);
   const activeName = statusName(player);
   useEffect(() => {
+    const el = ref.current; if (!el) return;
     const i = STATUS_SKINS.findIndex((s) => s.name === activeName);
-    if (ref.current && i > 0) ref.current.scrollTop = i * ROW;
+    if (i > 0) { el.scrollTop = i * ROW; setSettled(i); setPos(i); }
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      clearTimeout(t);
+      const n = Math.min(STATUS_SKINS.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)));
+      setSettled(n); setMoving(false);
+    };
+    const onScroll = () => { setPos(el.scrollTop / ROW); setMoving(true); clearTimeout(t); t = setTimeout(settle, 180); };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("scrollend", settle);
+    return () => { clearTimeout(t); el.removeEventListener("scroll", onScroll); el.removeEventListener("scrollend", settle); };
   }, []);
+  const cur = STATUS_SKINS[settled]!;
   return (
     <div>
       <div className="relative mx-auto my-4 w-full max-w-xs [perspective:600px]">
         <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-11 -translate-y-1/2 rounded-xl border border-primary/60 bg-accent/30" />
-        <div ref={ref} className="no-scrollbar h-[220px] snap-y snap-mandatory overflow-y-auto py-[88px] [mask:linear-gradient(transparent,#000_30%,#000_70%,transparent)]">
+        <div ref={ref} data-testid="status-wheel" className="no-scrollbar h-[220px] snap-y snap-mandatory overflow-y-auto py-[88px] [mask:linear-gradient(transparent,#000_30%,#000_70%,transparent)]">
           {STATUS_SKINS.map((s, i) => {
             const d = i - pos;
             return (
-              <div key={s.id} className={`flex h-11 snap-center items-center justify-center font-display text-base font-semibold ${s.unlocked(player) ? "" : "text-muted-foreground/50"}`}
+              <div key={s.id} onClick={() => ref.current?.scrollTo({ top: i * ROW, behavior: "smooth" })}
+                className={`flex h-11 snap-center snap-always items-center justify-center font-display text-base font-semibold ${s.unlocked(player) ? "" : "text-muted-foreground/50"}`}
                 style={{ transform: `rotateX(${Math.max(-3, Math.min(3, d)) * -22}deg)`, opacity: 1 - Math.min(0.7, Math.abs(d) * 0.3) }}>
                 {s.name}
               </div>
@@ -164,7 +208,7 @@ function StatusWheel({ player, onPick }: { player: Player; onPick: (id: string) 
         </div>
       </div>
       {cur.unlocked(player)
-        ? <button className={`${goldBtn} w-full`} disabled={activeName === cur.name} onClick={() => onPick(cur.id)}>{activeName === cur.name ? "Выбрано" : "Выбрать"}</button>
+        ? <button className={`${goldBtn} w-full`} disabled={moving || activeName === cur.name} onClick={() => onPick(cur.id)}>{activeName === cur.name ? "Выбрано" : `Выбрать: ${cur.name}`}</button>
         : <p className="rounded-xl border border-border py-2 text-center text-sm text-muted-foreground">{cur.need}</p>}
     </div>
   );

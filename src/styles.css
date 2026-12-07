@@ -156,8 +156,12 @@
 }
 @keyframes float { 0%,100% { translate: 0 0; } 50% { translate: 0 -6px; } }
 .anim-float { animation: float 4s ease-in-out infinite; }
+@keyframes sway { 0%,100% { transform: rotateY(-14deg) rotateX(6deg) translateY(0); } 50% { transform: rotateY(14deg) rotateX(-4deg) translateY(-8px); } }
+.anim-sway { animation: sway 5s ease-in-out infinite; transform-style: preserve-3d; }
+@keyframes glow-ring { 0%,100% { box-shadow: 0 0 0 1px oklch(0.85 0.14 88 / 70%), 0 0 12px -2px oklch(0.85 0.14 88 / 50%); } 50% { box-shadow: 0 0 0 1px oklch(0.85 0.14 88), 0 0 22px 0 oklch(0.85 0.14 88 / 75%); } }
+.anim-glow-ring { animation: glow-ring 1.8s ease-in-out infinite; }
 .no-scrollbar { scrollbar-width: none; }
-@media (prefers-reduced-motion: reduce) { .anim-float, .anim-holo, .anim-spark, .anim-crown, .anim-trace, .anim-facets, .anim-pulse-gold, .card-orbit { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .anim-sway, .anim-glow-ring, .anim-float, .anim-holo, .anim-spark, .anim-crown, .anim-trace, .anim-facets, .anim-pulse-gold, .card-orbit { animation: none; } }
 
 @layer base {
   * {

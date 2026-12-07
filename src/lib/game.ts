@@ -156,11 +156,11 @@ export const STATUS_SKINS = [
 ];
 
 /** Card look shown: chosen skin if still unlocked, else the real level. */
-export function cardLook(p: Player): CardSkin["look"] {
+export function cardLook(p: Pick<Player, "level" | "friends_count" | "active_card_skin">): CardSkin["look"] {
   const s = CARD_SKINS.find((x) => x.id === p.active_card_skin);
   return s && s.unlocked(p) ? s.look : p.level;
 }
-export function statusName(p: Player): string {
+export function statusName(p: Pick<Player, "level" | "friends_count" | "active_status_skin">): string {
   const s = STATUS_SKINS.find((x) => x.id === p.active_status_skin);
   return s && s.unlocked(p) ? s.name : leagueName(p.level);
 }
@@ -175,4 +175,12 @@ export function setSkin(p: Player, kind: "card" | "status", id: string): ActionR
     player: kind === "card" ? { ...p, active_card_skin: id } : { ...p, active_status_skin: id },
     message: `Выбрано: ${s.name}`,
   };
+}
+
+export function achievements(p: Pick<Player, "level" | "friends_count">): string[] {
+  return [
+    ...LEAGUES.slice(0, p.level).map((n, i) => `Карта ${n} · LVL ${i + 1}`),
+    ...(p.friends_count >= 3 ? ["Скин карты «Леденец»"] : []),
+    ...(p.friends_count >= 10 ? ["Скин карты «Ёлочная»", "Статус «Новогодний»"] : []),
+  ];
 }

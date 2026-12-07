@@ -144,3 +144,18 @@ export const leaderboardFn = createServerFn({ method: "GET" }).handler(async () 
     .limit(50);
   return data ?? [];
 });
+
+export const publicProfileFn = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ tg_id: z.number().int() }).parse(d))
+  .handler(async ({ data }) => {
+    const s = await db();
+    const { data: p } = await s.from("players")
+      .select("tg_id,username,card_no,xp,level,friends_count,total_earned_xp,active_card_skin,active_status_skin")
+      .eq("tg_id", data.tg_id).maybeSingle();
+    if (!p) return null;
+    const [{ count: higher }, { count: same }] = await Promise.all([
+      s.from("players").select("tg_id", { count: "exact", head: true }).gt("level", p.level),
+      s.from("players").select("tg_id", { count: "exact", head: true }).eq("level", p.level).gt("xp", p.xp),
+    ]);
+    return { ...p, rank: (higher ?? 0) + (same ?? 0) + 1 };
+  });

@@ -5,8 +5,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { VaultCard } from "@/components/VaultCard";
 import { Sheet, goldBtn } from "@/components/Sheet";
 import { DAILY_REWARDS, DAY_MS, MAX_LEVEL, TASKS, UPGRADE_COST, canUpgrade, cardLook, statusName, nextDailyIndex, type ActionResult, type Player } from "@/lib/game";
-import { dailyFn, initPlayer, leaderboardFn, profileFn, redeemCodeFn, skinFn, taskFn, upgradeFn } from "@/lib/game.functions";
-import { SkinsModal, ProfileModal, ReferralBlock } from "@/components/Extras";
+import { dailyFn, initPlayer, leaderboardFn, profileFn, publicProfileFn, redeemCodeFn, skinFn, taskFn, upgradeFn } from "@/lib/game.functions";
+import { SkinsModal, ProfileModal, PublicProfileModal, ReferralBlock } from "@/components/Extras";
 
 const boardQuery = queryOptions({ queryKey: ["leaderboard"], queryFn: () => leaderboardFn() });
 
@@ -53,6 +53,9 @@ function Index() {
   const { data: board = [] } = useQuery(boardQuery);
   const [me, setMe] = useState<TgUser | null>(null);
   const [noTg, setNoTg] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const pub = useServerFn(publicProfileFn);
   const [player, setPlayer] = useState<Player | null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
@@ -65,11 +68,22 @@ function Index() {
   const profile = useServerFn(profileFn);
 
   useEffect(() => {
+    // Telegram script loads async; wait for it briefly instead of blocking the first paint.
+    let tries = 0, timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      if (!tgApp() && tries++ < 40) { timer = setTimeout(start, 50); return; }
+      boot();
+    };
+    start();
+    return () => clearTimeout(timer);
+  }, []);
+
+  const boot = () => {
     const u = getTgUser();
     if (!u) { setNoTg(true); return; }
     setMe(u);
     init({ data: { ...u, ...(tgApp()?.initDataUnsafe?.start_param ? { ref: tgApp()!.initDataUnsafe!.start_param! } : {}) } }).then((p) => { setPlayer(p); void qc.invalidateQueries({ queryKey: ["leaderboard"] }); });
-  }, []);
+  };
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2800); return () => clearTimeout(t); }, [toast]);
 
@@ -136,13 +150,19 @@ function Index() {
           {board.map((r, i) => {
             const mine = r.tg_id === me.tg_id;
             const crown = ["text-gold", "text-silver", "text-bronze"][i];
+            const sel = selected === r.tg_id;
             return (
-              <li key={r.tg_id} className={`grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-3 py-2 ${mine ? "bg-accent ring-1 ring-primary" : "bg-secondary/50"}`}>
+              <li key={r.tg_id} onClick={() => setSelected(sel ? null : r.tg_id)}
+                className={`grid cursor-pointer grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-3 py-2 transition-shadow duration-300 ${sel ? "bg-accent shadow-[0_0_0_1px_oklch(0.85_0.14_88),0_0_18px_-2px_oklch(0.85_0.14_88/60%)]" : mine ? "bg-accent ring-1 ring-primary" : "bg-secondary/50"}`}>
                 <span className={`font-display text-sm font-bold ${crown ?? "text-muted-foreground"}`}>{i + 1}</span>
                 <span className="min-w-0 truncate text-sm font-semibold">@{r.username}{mine && <span className="ml-1 text-xs text-primary">(вы)</span>}</span>
                 <span className="flex items-center gap-2 text-sm">
                   <span className="rounded-full border border-primary/40 px-2 py-0.5 font-display text-[10px] font-bold text-gold">LVL {r.level}</span>
                   <span className="tabular-nums"><b>{r.xp}</b> XP</span>
+                  <span className={`overflow-hidden transition-all duration-300 ${sel ? "max-w-24 opacity-100" : "max-w-0 opacity-0"}`}>
+                    <button tabIndex={sel ? 0 : -1} onClick={(e) => { e.stopPropagation(); setViewing(r.tg_id); }}
+                      className="rounded-lg bg-gold px-2.5 py-1 text-xs font-bold text-primary-foreground">Профиль</button>
+                  </span>
                 </span>
               </li>
             );
@@ -151,6 +171,7 @@ function Index() {
       </section>
 
       {modal === "code" && <CodeModal onClose={() => setModal(null)} onSubmit={(code) => redeem({ data: { ...me, code } }).then(handle)} />}
+      {viewing !== null && <PublicProfileModal load={() => pub({ data: { tg_id: viewing } })} onClose={() => setViewing(null)} />}
       {modal === "daily" && <DailyModal player={player} onClose={() => setModal(null)} onDaily={() => daily({ data: me }).then(handle)} />}
       {modal === "profile" && <ProfileModal player={player} loadRank={() => profile({ data: me }).then((r) => r.rank)} onClose={() => setModal(null)} />}
       {modal === "skins" && <SkinsModal player={player} onClose={() => setModal(null)} onPick={(kind, id) => skin({ data: { ...me, kind, id } }).then(handle)} />}
@@ -207,17 +228,16 @@ function DailyModal({ player, onClose, onDaily }: { player: Player; onClose: () 
   const doneCount = waiting > 0 ? player.daily_streak : next;
   return (
     <Sheet title="Ежедневная награда" onClose={onClose}>
-      <p className="mb-3 text-xs text-muted-foreground">Заходите каждый день: серия из 5 дней, награда растёт.</p>
-      <div className="mb-4 grid grid-cols-5 gap-1.5">
+      <div className="mb-4 flex flex-col gap-2">
         {DAILY_REWARDS.map((r, i) => {
           const done = i < doneCount;
           const current = waiting <= 0 && i === next;
           return (
-            <div key={i} data-testid={`day-${i + 1}`} className={`relative overflow-hidden rounded-xl p-2 text-center ${current ? "border-2 border-primary bg-accent text-foreground anim-pulse-gold" : "border border-border/50 bg-secondary/40 text-muted-foreground/60"}`}>
-              {current && <div className="anim-holo pointer-events-none absolute inset-y-0 left-0 w-1/2 [background:linear-gradient(90deg,transparent,oklch(1_0_0/25%),transparent)]" />}
-              <p className="text-[10px]">День {i + 1}</p>
-              <p className={`text-xs font-bold ${current ? "text-gold" : ""}`}>{r} XP</p>
-              {done && <p className="mt-0.5 text-[9px] uppercase tracking-wider">Получено</p>}
+            <div key={i} data-testid={`day-${i + 1}`} className={`relative grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-xl px-4 py-3 ${current ? "border border-primary bg-accent text-foreground anim-glow-ring" : "border border-border/40 bg-secondary/30 text-muted-foreground/50"}`}>
+              {current && <div className="anim-holo pointer-events-none absolute inset-y-0 left-0 w-1/3 [background:linear-gradient(90deg,transparent,oklch(1_0_0/18%),transparent)]" />}
+              <span className="text-xs font-semibold">День {i + 1}</span>
+              <span className={`font-display text-sm font-bold ${current ? "text-gold" : ""}`}>{r} XP</span>
+              <span className="text-[10px] uppercase tracking-wider">{done ? "Получено" : current ? "Доступно" : "Скоро"}</span>
             </div>
           );
         })}

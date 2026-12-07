@@ -3,3 +3,9 @@
 - [ ] Referrals inside Задания (link, share, copy, milestones 1/3/5/10)
 - [ ] Profile modal (stats, rank, achievements, total earned XP)
 - [ ] Skins: card carousel + status wheel, saved choice, visual only
+- [ ] Public profile from leaderboard (select row -> Профиль button -> card + stats)
+- [ ] Status wheel: pick only after scroll stops
+- [ ] Daily reward: vertical list
+- [ ] Leaner invite block
+- [ ] Profile disclaimer
+- [ ] Faster first load
