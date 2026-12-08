@@ -32,3 +32,7 @@ use the editor.
 ## VaultX
 - Game rules (codes, upgrades, daily, tasks) live as pure functions in src/lib/game.ts, applied server-side in src/lib/game.functions.ts — keeps XP changes off the client and testable.
 - `players` table is service-role only (RLS on, no policies); all access goes through server functions keyed by Telegram id.
+- Leaderboard order is level then XP (server query and sortLeaderboard) — business rule.
+- Referral credit happens server-side in creditInviter with a referral_counted claim flag — prevents double counting.
+- Skins live in active_card_skin/active_status_skin and only feed cardLook/statusName — must never touch level/XP.
+- Telegram script loads async; the page polls briefly for window.Telegram before booting — keeps first paint unblocked.
