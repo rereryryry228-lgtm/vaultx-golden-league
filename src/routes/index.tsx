@@ -1,14 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
+import { getTgUser, readCachedPlayer, retrying, tgApp, waitForTelegram, writeCachedPlayer, type TgUser } from "@/lib/boot";
 import { VaultCard } from "@/components/VaultCard";
-import { Sheet, goldBtn } from "@/components/Sheet";
-import { DAILY_REWARDS, DAY_MS, MAX_LEVEL, TASKS, UPGRADE_COST, canUpgrade, cardLook, statusName, nextDailyIndex, type ActionResult, type Player } from "@/lib/game";
+import { MAX_LEVEL, UPGRADE_COST, canUpgrade, cardLook, statusName, type ActionResult, type Player } from "@/lib/game";
 import { dailyFn, initPlayer, leaderboardFn, profileFn, publicProfileFn, redeemCodeFn, skinFn, taskFn, upgradeFn } from "@/lib/game.functions";
-import { SkinsModal, ProfileModal, PublicProfileModal, ReferralBlock } from "@/components/Extras";
 
-const boardQuery = queryOptions({ queryKey: ["leaderboard"], queryFn: () => leaderboardFn() });
+// Secondary windows load only when opened, keeping the first download small.
+const SkinsModal = lazy(() => import("@/components/Extras").then((m) => ({ default: m.SkinsModal })));
+const ProfileModal = lazy(() => import("@/components/Extras").then((m) => ({ default: m.ProfileModal })));
+const PublicProfileModal = lazy(() => import("@/components/Extras").then((m) => ({ default: m.PublicProfileModal })));
+const CodeModal = lazy(() => import("@/components/Modals").then((m) => ({ default: m.CodeModal })));
+const DailyModal = lazy(() => import("@/components/Modals").then((m) => ({ default: m.DailyModal })));
+const TasksModal = lazy(() => import("@/components/Modals").then((m) => ({ default: m.TasksModal })));
+
+const boardQuery = queryOptions({ queryKey: ["leaderboard"], queryFn: () => retrying(() => leaderboardFn()), staleTime: 30_000 });
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -21,29 +28,8 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(boardQuery),
   component: Index,
 });
-
-type TgUser = { tg_id: number; username: string; first_name?: string };
-type TgApp = {
-  ready: () => void;
-  expand: () => void;
-  openTelegramLink?: (url: string) => void;
-  initDataUnsafe?: { start_param?: string; user?: { id: number; username?: string; first_name?: string } };
-};
-
-function tgApp(): TgApp | undefined {
-  return (window as unknown as { Telegram?: { WebApp?: TgApp } }).Telegram?.WebApp;
-}
-
-function getTgUser(): TgUser | null {
-  const app = tgApp();
-  app?.ready(); app?.expand();
-  const u = app?.initDataUnsafe?.user;
-  if (!u) return null;
-  return { tg_id: u.id, username: u.username || u.first_name || `id${u.id}`, ...(u.first_name ? { first_name: u.first_name } : {}) };
-}
 
 type Modal = null | "code" | "daily" | "tasks" | "profile" | "skins";
 const BOT_LINK = "https://t.me/VaultX_ru_bot?startapp=ref_";
@@ -58,6 +44,7 @@ function Index() {
   const pub = useServerFn(publicProfileFn);
   const [player, setPlayer] = useState<Player | null>(null);
   const [modal, setModal] = useState<Modal>(null);
+  const [synced, setSynced] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const init = useServerFn(initPlayer);
   const redeem = useServerFn(redeemCodeFn);
@@ -68,32 +55,32 @@ function Index() {
   const profile = useServerFn(profileFn);
 
   useEffect(() => {
-    // Telegram script loads async; wait for it briefly instead of blocking the first paint.
-    let tries = 0, timer: ReturnType<typeof setTimeout> | undefined;
-    const start = () => {
-      if (!tgApp() && tries++ < 40) { timer = setTimeout(start, 50); return; }
-      boot();
-    };
-    start();
-    return () => clearTimeout(timer);
+    // Never block the screen on telegram.org or the database: draw from URL params / cache, sync in background.
+    let alive = true;
+    void waitForTelegram(1000).then(() => {
+      if (!alive) return;
+      const u = getTgUser();
+      if (!u) { setNoTg(true); return; }
+      setMe(u);
+      const cached = readCachedPlayer(u.tg_id);
+      if (cached) setPlayer(cached);
+      const ref = tgApp()?.initDataUnsafe?.start_param ?? u.start_param;
+      void retrying(() => init({ data: { tg_id: u.tg_id, username: u.username, ...(u.first_name ? { first_name: u.first_name } : {}), ...(ref ? { ref } : {}) } }))
+        .then((p) => { if (!alive) return; setPlayer(p); setSynced(true); writeCachedPlayer(p); void qc.invalidateQueries({ queryKey: ["leaderboard"] }); })
+        .catch(() => { if (alive) setToast({ ok: false, text: "Нет связи с сервером. Попробуйте позже" }); });
+    });
+    return () => { alive = false; };
   }, []);
-
-  const boot = () => {
-    const u = getTgUser();
-    if (!u) { setNoTg(true); return; }
-    setMe(u);
-    init({ data: { ...u, ...(tgApp()?.initDataUnsafe?.start_param ? { ref: tgApp()!.initDataUnsafe!.start_param! } : {}) } }).then((p) => { setPlayer(p); void qc.invalidateQueries({ queryKey: ["leaderboard"] }); });
-  };
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2800); return () => clearTimeout(t); }, [toast]);
 
   const handle = (r: ActionResult) => {
     setToast({ ok: r.ok, text: r.message });
-    if (r.ok) { setPlayer(r.player); void qc.invalidateQueries({ queryKey: ["leaderboard"] }); }
+    if (r.ok) { setPlayer(r.player); writeCachedPlayer(r.player); void qc.invalidateQueries({ queryKey: ["leaderboard"] }); }
     return r.ok;
   };
 
-  const ready = player ? canUpgrade(player) : false;
+  const ready = synced && player ? canUpgrade(player) : false;
 
   if (noTg) {
     return (
@@ -106,21 +93,24 @@ function Index() {
     );
   }
 
-  if (!me || !player) {
-    return <main className="grid min-h-screen place-items-center"><p className="font-display text-gold animate-pulse">VAULTX</p></main>;
+  if (!me) {
+    return <main className="grid min-h-screen place-items-center"><p className="font-display text-gold">VAULTX</p></main>;
   }
+  // First launch without cache: draw a starter card at once, the server fills in the number.
+  const view: Player = player ?? { tg_id: me.tg_id, username: me.username, card_no: 0, xp: 0, level: 1, used_codes: [], tasks_done: [], daily_streak: 0, last_daily: null, friends_count: 0, ref_rewards: [], total_earned_xp: 0, active_card_skin: null, active_status_skin: null } as unknown as Player;
+  const open = (m: Modal) => { if (synced) setModal(m); else setToast({ ok: false, text: "Синхронизация с сервером..." }); };
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-4 pb-10 pt-6">
       <header className="flex items-center justify-between">
         <span className="font-display text-sm font-bold tracking-[0.3em] text-gold">VAULTX</span>
-        <button onClick={() => setModal("profile")} className="glass rounded-full px-4 py-1.5 text-xs font-bold transition hover:ring-1 hover:ring-primary active:scale-95">Профиль</button>
+        <button onClick={() => open("profile")} className="glass rounded-full px-4 py-1.5 text-xs font-bold transition hover:ring-1 hover:ring-primary active:scale-95">Профиль</button>
       </header>
-      <VaultCard username={player.username} cardNo={player.card_no} level={player.level} look={cardLook(player)} />
+      <VaultCard username={view.username} cardNo={view.card_no} level={view.level} look={cardLook(view)} />
 
       <div className="-mt-1 flex flex-col items-center gap-3 anim-rise [animation-delay:.05s]">
         <p className="text-xs tracking-wide text-muted-foreground">
-          {player.level >= MAX_LEVEL ? `Максимальный уровень LVL ${MAX_LEVEL}` : `До LVL ${player.level + 1}: ${UPGRADE_COST[player.level]} XP`}
+          {view.level >= MAX_LEVEL ? `Максимальный уровень LVL ${MAX_LEVEL}` : `До LVL ${view.level + 1}: ${UPGRADE_COST[view.level]} XP`}
         </p>
         <button
           disabled={!ready}
@@ -132,22 +122,22 @@ function Index() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 anim-rise [animation-delay:.1s]">
-        <Stat label="Очки" value={`${player.xp} XP`} />
-        <Stat label="Лига" value={statusName(player)} />
+        <Stat label="Очки" value={`${view.xp} XP`} />
+        <Stat label="Лига" value={statusName(view)} />
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 anim-rise [animation-delay:.2s]">
-        <ActionBtn onClick={() => setModal("code")}>Ввести код</ActionBtn>
-        <ActionBtn onClick={() => setModal("daily")}>Ежедневная награда</ActionBtn>
-        <ActionBtn onClick={() => setModal("tasks")}>Задания</ActionBtn>
-        <ActionBtn onClick={() => setModal("skins")}>Скины</ActionBtn>
-        <button onClick={() => setModal("tasks")} className="col-span-2 rounded-2xl border border-primary/60 bg-accent py-3 text-sm font-bold text-gold transition active:scale-[.98]">Пригласить друга</button>
+        <ActionBtn onClick={() => open("code")}>Ввести код</ActionBtn>
+        <ActionBtn onClick={() => open("daily")}>Ежедневная награда</ActionBtn>
+        <ActionBtn onClick={() => open("tasks")}>Задания</ActionBtn>
+        <ActionBtn onClick={() => open("skins")}>Скины</ActionBtn>
+        <button onClick={() => open("tasks")} className="col-span-2 rounded-2xl border border-primary/60 bg-accent py-3 text-sm font-bold text-gold transition active:scale-[.98]">Пригласить друга</button>
       </div>
 
       <section className="glass rounded-3xl p-4 anim-rise [animation-delay:.3s]">
         <h2 className="mb-3 font-display text-base font-semibold text-gold">Топ участников турнира</h2>
         <ol className="flex flex-col gap-1.5">
-          {board.map((r, i) => {
+          {board.length === 0 ? <li className="py-2 text-center text-xs text-muted-foreground">Загрузка рейтинга...</li> : board.map((r, i) => {
             const mine = r.tg_id === me.tg_id;
             const crown = ["text-gold", "text-silver", "text-bronze"][i];
             const sel = selected === r.tg_id;
@@ -170,16 +160,19 @@ function Index() {
         </ol>
       </section>
 
+      <Suspense fallback={null}>
       {modal === "code" && <CodeModal onClose={() => setModal(null)} onSubmit={(code) => redeem({ data: { ...me, code } }).then(handle)} />}
       {viewing !== null && <PublicProfileModal load={() => pub({ data: { tg_id: viewing } })} onClose={() => setViewing(null)} />}
-      {modal === "daily" && <DailyModal player={player} onClose={() => setModal(null)} onDaily={() => daily({ data: me }).then(handle)} />}
-      {modal === "profile" && <ProfileModal player={player} loadRank={() => profile({ data: me }).then((r) => r.rank)} onClose={() => setModal(null)} />}
-      {modal === "skins" && <SkinsModal player={player} onClose={() => setModal(null)} onPick={(kind, id) => skin({ data: { ...me, kind, id } }).then(handle)} />}
+      {modal === "daily" && <DailyModal player={view} onClose={() => setModal(null)} onDaily={() => daily({ data: me }).then(handle)} />}
+      {modal === "profile" && <ProfileModal player={view} loadRank={() => profile({ data: me }).then((r) => r.rank)} onClose={() => setModal(null)} />}
+      {modal === "skins" && <SkinsModal player={view} onClose={() => setModal(null)} onPick={(kind, id) => skin({ data: { ...me, kind, id } }).then(handle)} />}
       {modal === "tasks" && (
-        <TasksModal player={player} link={BOT_LINK + me.tg_id} onClose={() => setModal(null)}
+        <TasksModal player={view} link={BOT_LINK + me.tg_id} onClose={() => setModal(null)}
           onOpen={(url) => { const app = tgApp(); if (app?.openTelegramLink) app.openTelegramLink(url); else window.open(url, "_blank", "noopener"); }}
           onCheck={(id) => task({ data: { ...me, task: id } }).then(handle)} />
       )}
+
+      </Suspense>
 
       {toast && (
         <div role="status" className={`fixed left-1/2 top-4 z-50 w-[90%] max-w-sm -translate-x-1/2 rounded-2xl px-4 py-3 text-center text-sm font-semibold shadow-[var(--shadow-gold)] anim-rise ${toast.ok ? "bg-gold text-primary-foreground" : "glass text-destructive"}`}>
@@ -207,76 +200,3 @@ function ActionBtn({ children, onClick }: { children: ReactNode; onClick: () => 
   );
 }
 
-function CodeModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (c: string) => Promise<boolean> }) {
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <Sheet title="Ввести код" onClose={onClose}>
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); setBusy(true); onSubmit(code).then((ok) => { setBusy(false); if (ok) onClose(); }); }}>
-        <input autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="Например, START100" aria-label="Промокод"
-          className="rounded-xl border border-input bg-secondary px-4 py-3 font-display uppercase tracking-widest outline-hidden focus:ring-2 focus:ring-ring" />
-        <button disabled={!code.trim() || busy} className={goldBtn}>Активировать</button>
-      </form>
-    </Sheet>
-  );
-}
-
-function DailyModal({ player, onClose, onDaily }: { player: Player; onClose: () => void; onDaily: () => Promise<boolean> }) {
-  const now = Date.now();
-  const waiting = player.last_daily ? new Date(player.last_daily).getTime() + DAY_MS - now : 0;
-  const next = nextDailyIndex(player, now);
-  const doneCount = waiting > 0 ? player.daily_streak : next;
-  return (
-    <Sheet title="Ежедневная награда" onClose={onClose}>
-      <div className="mb-4 flex flex-col gap-2">
-        {DAILY_REWARDS.map((r, i) => {
-          const done = i < doneCount;
-          const current = waiting <= 0 && i === next;
-          return (
-            <div key={i} data-testid={`day-${i + 1}`} className={`relative grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-xl px-4 py-3 ${current ? "border border-primary bg-accent text-foreground anim-glow-ring" : "border border-border/40 bg-secondary/30 text-muted-foreground/50"}`}>
-              {current && <div className="anim-holo pointer-events-none absolute inset-y-0 left-0 w-1/3 [background:linear-gradient(90deg,transparent,oklch(1_0_0/18%),transparent)]" />}
-              <span className="text-xs font-semibold">День {i + 1}</span>
-              <span className={`font-display text-sm font-bold ${current ? "text-gold" : ""}`}>{r} XP</span>
-              <span className="text-[10px] uppercase tracking-wider">{done ? "Получено" : current ? "Доступно" : "Скоро"}</span>
-            </div>
-          );
-        })}
-      </div>
-      <button className={`${goldBtn} w-full`} disabled={waiting > 0} onClick={() => void onDaily()}>
-        {waiting > 0 ? `Следующая награда через ${Math.ceil(waiting / 3600000)} ч` : `Забрать ${DAILY_REWARDS[next]} XP`}
-      </button>
-    </Sheet>
-  );
-}
-
-function TasksModal({ player, link, onClose, onOpen, onCheck }: { player: Player; link: string; onClose: () => void; onOpen: (url: string) => void; onCheck: (id: string) => Promise<boolean> }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const list = [...TASKS].sort((a, b) => a.reward - b.reward);
-  return (
-    <Sheet title="Задания" onClose={onClose}>
-      <ReferralBlock player={player} link={link} onOpen={onOpen} />
-      <h4 className="mb-2 mt-5 text-sm font-bold">Задания</h4>
-      <div className="flex flex-col gap-2 overflow-y-auto">
-        {list.map((t) => {
-          const done = player.tasks_done.includes(t.id);
-          return (
-            <div key={t.id} className="rounded-xl border border-border bg-secondary/60 p-3">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                <p className="min-w-0 truncate text-sm font-semibold">{t.title}</p>
-                <span className="font-display text-sm font-bold text-gold">+{t.reward} XP</span>
-              </div>
-              {done ? <p className="mt-2 text-sm font-semibold text-success">Выполнено</p> : (
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button className="rounded-xl border border-primary/50 px-4 py-2 text-sm font-bold text-gold transition active:scale-95" onClick={() => onOpen(t.url)}>Канал</button>
-                  <button className={goldBtn} disabled={busy === t.id} onClick={() => { setBusy(t.id); void onCheck(t.id).finally(() => setBusy(null)); }}>
-                    {busy === t.id ? "Проверка…" : "Проверить"}
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </Sheet>
-  );
-}

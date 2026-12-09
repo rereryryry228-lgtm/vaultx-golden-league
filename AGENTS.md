@@ -36,3 +36,5 @@ use the editor.
 - Referral credit happens server-side in creditInviter with a referral_counted claim flag — prevents double counting.
 - Skins live in active_card_skin/active_status_skin and only feed cardLook/statusName — must never touch level/XP.
 - Telegram script loads async; the page polls briefly for window.Telegram before booting — keeps first paint unblocked.
+- Startup never waits on telegram.org (max 1 s, falls back to tgWebAppData in URL hash) or on the DB: player is drawn from localStorage cache, synced via retrying() in src/lib/boot.ts — RU networks throttle foreign hosts.
+- No external fonts/CDNs; system font stack only. Secondary modals are React.lazy (Extras.tsx, Modals.tsx); index route has no blocking loader.

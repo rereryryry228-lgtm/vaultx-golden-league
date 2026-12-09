@@ -109,8 +109,8 @@
 }
 
 @theme inline {
-  --font-display: "Unbounded", sans-serif;
-  --font-sans: "Manrope", sans-serif;
+  --font-display: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --color-success: var(--success);
   --color-bronze: var(--bronze);
   --color-silver: var(--silver);
