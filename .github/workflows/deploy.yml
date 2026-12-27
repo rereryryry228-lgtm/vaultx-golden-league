@@ -28,4 +28,4 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_SECRET_KEY }}
           AWS_DEFAULT_REGION: ru-central1
         run: |
-          aws s3 sync dist/ s3://vaultxdk --endpoint-url=https://storage.yandexcloud.net --delete
+          aws s3 sync .output/public/ s3://vaultxdk --endpoint-url=https://storage.yandexcloud.net --delete
