@@ -1,12 +1,14 @@
 if (typeof window !== 'undefined') {
   const originalFetch = window.fetch;
-  const gatewayUrl = 'https://' + 'd5dg7sgqt5k510laiucq.c9rejyzt' + '.apigw.yandexcloud.net';
+  const funcUrl = 'https://' + 'functions.' + 'yandexcloud.net/d4e68oppriabnp43j5s7';
   window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (url.includes('/_serverFn/')) {
-      const pathAndQuery = url.slice(url.indexOf('/_serverFn/'));
-      const targetUrl = gatewayUrl + pathAndQuery;
-      const newInput = typeof input === 'string' || input instanceof URL ? targetUrl : new Request(targetUrl, input);
+      const parsed = new URL(url, window.location.origin);
+      const target = new URL(funcUrl);
+      target.searchParams.set('_proxy_path', parsed.pathname);
+      parsed.searchParams.forEach((v, k) => target.searchParams.set(k, v));
+      const newInput = typeof input === 'string' || input instanceof URL ? target.toString() : new Request(target.toString(), input);
       return originalFetch(newInput, init);
     }
     return originalFetch(input, init);
